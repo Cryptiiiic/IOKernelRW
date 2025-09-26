@@ -2,7 +2,7 @@
 #define LIBIOKERNELRW_H
 
 #include <IOKit/IOTypes.h>
-#include <cstdint>
+#include <stdint.h>
 #include <mach/arm/kern_return.h>
 #include <mach/mach.h>
 #include <IOKit/IOKitLib.h>
@@ -12,7 +12,7 @@ static inline io_connect_t iokernelrw_open(void)
     io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOKernelRW"));
     if(!MACH_PORT_VALID(service))
     {
-        return MACH_PORT_NULL;
+        return -1;
     }
 
     io_connect_t client = MACH_PORT_NULL;
@@ -20,7 +20,7 @@ static inline io_connect_t iokernelrw_open(void)
     IOObjectRelease(service);
     if(ret != KERN_SUCCESS)
     {
-        return MACH_PORT_NULL;
+        return ret;
     }
     return client;
 }
@@ -49,17 +49,10 @@ static inline kern_return_t iokernelrw_write_phys(io_connect_t client, void *fro
     return IOConnectCallScalarMethod(client, 3, in, 4, NULL, NULL);
 }
 
-static inline kern_return_t iokernelrw_kbase(io_connect_t client)
+static inline kern_return_t iokernelrw_kbase(io_connect_t client, void *to)
 {
-    register uint64_t vbar_el1_value;
-
-    // asm volatile(...): permet d’écrire de l’assembleur inline sans que le compilateur ne l’optimise ou le supprime.
-    // "mrs %0, VBAR_EL1" : mrs (Move Register from System) lit le registre système VBAR_EL1 et le place dans un registre général.
-    // : "=r"(vbar) : contraint de sortie, ici on dit au compilateur de stocker le résultat dans une variable de type registre (r).
-    __asm__ volatile ("mrs %0, VBAR_EL1" : "=r"(vbar_el1_value));
-
-    // TODO : Return value
-    return 0;
+  uint64_t in[] = { (uint64_t)to };
+  return IOConnectCallScalarMethod(client, 4, in, 1, NULL, NULL);
 }
 
 #endif /* LIBIOKERNELRW_H */

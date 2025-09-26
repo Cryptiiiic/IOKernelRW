@@ -2,6 +2,7 @@
 #include <kern/task.h>
 #include <libkern/copyio.h>
 #include <mach/vm_param.h>
+#include <mach-o/loader.h>
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include "IOKernelRWUserClient.h"
@@ -34,6 +35,7 @@ IOReturn IOKernelRWUserClient::externalMethod(uint32_t selector, IOExternalMetho
         /* 1 */ { (IOExternalMethodAction)&IOKernelRWUserClient::writeVirt, 3, 0, 0, 0 },
         /* 2 */ { (IOExternalMethodAction)&IOKernelRWUserClient::readPhys,  4, 0, 0, 0 },
         /* 3 */ { (IOExternalMethodAction)&IOKernelRWUserClient::writePhys, 4, 0, 0, 0 },
+        /* 4 */ { (IOExternalMethodAction)&IOKernelRWUserClient::getKbase, 1, 0, 0, 0 },
     };
 
     if(selector < sizeof(methods)/sizeof(methods[0]))
@@ -174,4 +176,29 @@ IOReturn IOKernelRWUserClient::readPhys(IOKernelRWUserClient *client, void *refe
 IOReturn IOKernelRWUserClient::writePhys(IOKernelRWUserClient *client, void *reference, IOExternalMethodArguments *args)
 {
     return physcopy(args->scalarInput[0], args->scalarInput[1], args->scalarInput[2], args->scalarInput[3], kIODirectionOut);
+}
+
+IOReturn IOKernelRWUserClient::getKbase(IOKernelRWUserClient *client, void *reference, IOExternalMethodArguments *args)
+{
+#ifdef __arm64__
+  volatile uint64_t vbar_el1_value = 0;
+  __asm__ volatile ("mrs %0, VBAR_EL1" : "=r"(vbar_el1_value));
+  if(!vbar_el1_value || vbar_el1_value < 0xFFFFFE0007004000) {
+    return kIOReturnInternalError;
+  }
+  uint64_t page = vbar_el1_value & ~(0x4000 - 1);
+  uint64_t base = 0;
+  for (; page > 0xFFFFFE0007004000; page -= 0x4000) {
+    struct mach_header_64 *hdr = (struct mach_header_64 *)page;
+
+    if (hdr->filetype == MH_FILESET && hdr->magic == MH_MAGIC_64) {
+      base = page;
+      break;
+    }
+  }
+  copyout((const void*)&base, (user_addr_t)args->scalarInput[0], 8);
+  return args->scalarInput[0] ? kIOReturnSuccess : kIOReturnVMError;
+#else
+  return kIOReturnInvalid;
+#endif
 }

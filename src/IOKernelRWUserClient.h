@@ -15,6 +15,7 @@ private:
     static IOReturn writeVirt(IOKernelRWUserClient *client, void *reference, IOExternalMethodArguments *args);
     static IOReturn readPhys(IOKernelRWUserClient *client, void *reference, IOExternalMethodArguments *args);
     static IOReturn writePhys(IOKernelRWUserClient *client, void *reference, IOExternalMethodArguments *args);
+    static IOReturn getKbase(IOKernelRWUserClient *client, void *reference, IOExternalMethodArguments *args);
 
     static IOReturn physcopy(uint64_t src, uint64_t dst, uint64_t len, uint64_t alignment, IODirection direction);
 };
